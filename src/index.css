@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: 'Noto Sans Thai', system-ui, -apple-system, sans-serif;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: 'Prompt', 'Noto Sans Thai', system-ui, sans-serif;
+  }
+}
+
+/* Custom subtle scrollbars for the left campus directory */
+.campus-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.campus-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.campus-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+.campus-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.7);
+}

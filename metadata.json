@@ -1,0 +1,6 @@
+{
+  "name": "แผนที่โรงเรียน 3 มิติ — โรงเรียนโคกสะอาดวิทยาคม",
+  "description": "เว็บแอปพลิเคชันแผนที่โรงเรียน 3 มิติแบบโต้ตอบได้ (Interactive 3D School Map) สไตล์ Low-Poly สีสันสดใส ของโรงเรียนโคกสะอาดวิทยาคม พร้อมระบบกลางวัน/กลางคืนและป้ายชื่ออาคารภาษาไทย",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
