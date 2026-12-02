@@ -1,18 +1,25 @@
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsUp,
+  ChevronUp,
   Compass,
+  Download,
   Eye,
   EyeOff,
   Footprints,
+  GripHorizontal,
+  Map as MapIcon,
   MapPin,
+  Minus,
   Moon,
+  Plus,
   RotateCcw,
   RotateCw,
   Sun,
@@ -29,6 +36,7 @@ import {
   type ZoneId,
 } from '../data/campusLocations';
 import type { AvatarInput } from '../three/avatarWalk';
+import { renderCampus2DMapDataUrl } from '../utils/export2DMap';
 
 interface CampusHUDProps {
   selectedId: string | null;
@@ -37,11 +45,14 @@ interface CampusHUDProps {
   avatarMode: boolean;
   nearbyId: string | null;
   virtualInputRef: MutableRefObject<AvatarInput>;
+  compassDialRef: MutableRefObject<HTMLDivElement | null>;
   onSelectLocation: (id: string | null) => void;
   onChangeHour: (hour: number) => void;
   onToggleLabels: () => void;
   onResetOverview: () => void;
   onToggleAvatarMode: () => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
 }
 
 const ZONE_ORDER: ZoneId[] = ['front', 'center', 'west', 'east'];
@@ -60,17 +71,37 @@ export function CampusHUD({
   avatarMode,
   nearbyId,
   virtualInputRef,
+  compassDialRef,
   onSelectLocation,
   onChangeHour,
   onToggleLabels,
   onResetOverview,
   onToggleAvatarMode,
+  onZoomIn,
+  onZoomOut,
 }: CampusHUDProps) {
   const [menuOpen, setMenuOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
   const [activeZoneFilter, setActiveZoneFilter] = useState<ZoneId | 'all'>('all');
   const [sprintActive, setSprintActive] = useState<boolean>(false);
+
+  // Collapsible & Draggable Time-of-Day panel state
+  const [timeCollapsed, setTimeCollapsed] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  const [timeOffset, setTimeOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragStateRef = useRef<{
+    active: boolean;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  }>({ active: false, startX: 0, startY: 0, origX: 0, origY: 0 });
+
+  // 2D Overview School Map Modal state
+  const [map2dOpen, setMap2dOpen] = useState<boolean>(false);
+  const [map2dDataUrl, setMap2dDataUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!avatarMode) {
@@ -82,13 +113,78 @@ export function CampusHUD({
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
-    const mq = window.matchMedia('(max-width: 767px)');
-    const onChange = (e: MediaQueryListEvent) => {
+    const mqMenu = window.matchMedia('(max-width: 767px)');
+    const mqTime = window.matchMedia('(max-width: 639px)');
+    const onMenuChange = (e: MediaQueryListEvent) => {
       if (e.matches) setMenuOpen(false);
     };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
+    const onTimeChange = (e: MediaQueryListEvent) => {
+      setTimeCollapsed(e.matches);
+    };
+    mqMenu.addEventListener('change', onMenuChange);
+    mqTime.addEventListener('change', onTimeChange);
+    return () => {
+      mqMenu.removeEventListener('change', onMenuChange);
+      mqTime.removeEventListener('change', onTimeChange);
+    };
   }, []);
+
+  // Pointer-drag reposition for Time-of-Day panel (works with mouse & touch)
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const d = dragStateRef.current;
+      if (!d.active) return;
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+      const dx = e.clientX - d.startX;
+      const dy = e.clientY - d.startY;
+      const minX = -Math.max(120, vw - 210);
+      const maxX = 16;
+      const minY = -Math.max(80, vh * 0.25);
+      const maxY = Math.max(120, vh - 260);
+      setTimeOffset({
+        x: Math.max(minX, Math.min(maxX, d.origX + dx)),
+        y: Math.max(minY, Math.min(maxY, d.origY + dy)),
+      });
+    };
+    const onPointerUp = () => {
+      dragStateRef.current.active = false;
+    };
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!map2dOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMap2dOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [map2dOpen]);
+
+  const handleOpen2DMap = () => {
+    const url = renderCampus2DMapDataUrl();
+    setMap2dDataUrl(url);
+    setMap2dOpen(true);
+  };
+
+  const handleTimeDragStart = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('button')) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: timeOffset.x,
+      origY: timeOffset.y,
+    };
+  };
 
   const tod = computeTimeOfDayState(targetHour);
   const isNight = tod.nightFactor > 0.55;
@@ -198,6 +294,18 @@ export function CampusHUD({
             </button>
             <button
               type="button"
+              onClick={handleOpen2DMap}
+              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-amber-500 ${
+                isNight
+                  ? 'bg-slate-800 text-slate-100 hover:bg-slate-700'
+                  : 'bg-sky-50 text-sky-700 hover:bg-sky-100'
+              }`}
+            >
+              <MapIcon className="h-3.5 w-3.5" />
+              <span>แผนที่ 2D</span>
+            </button>
+            <button
+              type="button"
               onClick={onToggleAvatarMode}
               aria-pressed={avatarMode}
               className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-amber-500 ${
@@ -213,13 +321,21 @@ export function CampusHUD({
         </header>
 
         {/* Mobile quick controls */}
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:hidden">
+        <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:hidden">
+          <button
+            type="button"
+            onClick={handleOpen2DMap}
+            aria-label="เปิดและดาวน์โหลดแผนที่ 2 มิติ"
+            className={`flex h-9 w-9 items-center justify-center rounded-xl border shadow-md ${panelSurface}`}
+          >
+            <MapIcon className="h-4 w-4 text-sky-600" />
+          </button>
           <button
             type="button"
             onClick={onToggleAvatarMode}
             aria-pressed={avatarMode}
             aria-label={avatarMode ? 'ออกจากโหมดอวตาร์' : 'เดินสำรวจด้วยตัวละครอวตาร์ 360 องศา'}
-            className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-md ${
+            className={`flex h-9 w-9 items-center justify-center rounded-xl border shadow-md ${
               avatarMode ? 'border-emerald-500 bg-emerald-600 text-white' : panelSurface
             }`}
           >
@@ -229,7 +345,7 @@ export function CampusHUD({
             type="button"
             onClick={onResetOverview}
             aria-label="มุมมองภาพรวมโรงเรียน"
-            className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-md ${panelSurface}`}
+            className={`flex h-9 w-9 items-center justify-center rounded-xl border shadow-md ${panelSurface}`}
           >
             <RotateCcw className="h-4 w-4" />
           </button>
@@ -237,7 +353,7 @@ export function CampusHUD({
             type="button"
             onClick={onToggleLabels}
             aria-label={showLabels ? 'ซ่อนป้ายชื่ออาคาร' : 'แสดงป้ายชื่ออาคาร'}
-            className={`flex h-10 w-10 items-center justify-center rounded-xl border shadow-md ${panelSurface}`}
+            className={`flex h-9 w-9 items-center justify-center rounded-xl border shadow-md ${panelSurface}`}
           >
             {showLabels ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
           </button>
@@ -372,77 +488,171 @@ export function CampusHUD({
           )}
         </aside>
 
-        {/* RIGHT PANEL: Day / Night Time Slider & Presets */}
-        <section
-          aria-label="แถบปรับเวลากลางวันและกลางคืน"
-          className={`pointer-events-auto w-40 flex-col gap-2.5 rounded-2xl border p-2.5 shadow-xl transition-colors sm:w-48 sm:gap-3 sm:p-3.5 ${
-            menuOpen || avatarMode ? 'hidden sm:flex' : 'flex'
-          } ${panelSurface}`}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              {isNight ? (
-                <Moon className="h-4 w-4 text-amber-400" />
-              ) : (
-                <Sun className="h-4 w-4 text-amber-500" />
-              )}
-              <span className="font-display text-xs font-semibold">
-                {tod.label}
-              </span>
-            </div>
-            <span
-              data-testid="time-display"
-              className="tabular-nums text-xs font-semibold text-amber-500"
+        {/* RIGHT PANEL: Collapsible & Draggable Time Slider + Single-Thumb Zoom +/- */}
+        <div className="flex flex-col items-end gap-2">
+          <section
+            aria-label="แถบปรับเวลากลางวันและกลางคืน"
+            data-testid="time-panel"
+            style={{
+              transform: `translate3d(${timeOffset.x}px, ${timeOffset.y}px, 0)`,
+            }}
+            className={`pointer-events-auto flex flex-col gap-2 rounded-2xl border shadow-xl transition-colors ${
+              timeCollapsed ? 'w-auto px-2.5 py-2' : 'w-44 p-2.5 sm:w-52 sm:gap-2.5 sm:p-3.5'
+            } ${panelSurface}`}
+          >
+            <div
+              onPointerDown={handleTimeDragStart}
+              title="ลากเพื่อเลื่อนตำแหน่งแถบปรับเวลา"
+              className="flex cursor-grab items-center justify-between gap-2 touch-none select-none active:cursor-grabbing"
             >
-              {formatThaiTime(targetHour)}
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="time-of-day-slider" className="sr-only">
-              ปรับเวลา กลางวัน-กลางคืน
-            </label>
-            <input
-              id="time-of-day-slider"
-              type="range"
-              min={6}
-              max={22}
-              step={0.25}
-              value={targetHour}
-              onChange={(e) => onChangeHour(parseFloat(e.target.value))}
-              className="h-2 w-full cursor-pointer accent-amber-500"
-            />
-            <div className={`flex justify-between text-[10px] tabular-nums ${mutedText}`}>
-              <span>06:00</span>
-              <span>12:00</span>
-              <span>22:00</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5">
-            {TIME_PRESETS.map((preset) => {
-              const Icon = preset.icon;
-              const isActive = Math.abs(targetHour - preset.hour) < 0.6;
-              return (
+              <div className="flex items-center gap-1.5">
+                <GripHorizontal className={`h-3.5 w-3.5 shrink-0 ${mutedText}`} />
+                {isNight ? (
+                  <Moon className="h-4 w-4 shrink-0 text-amber-400" />
+                ) : (
+                  <Sun className="h-4 w-4 shrink-0 text-amber-500" />
+                )}
+                {!timeCollapsed && (
+                  <span className="font-display text-xs font-semibold">
+                    {tod.label}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1">
+                <span
+                  data-testid="time-display"
+                  className="tabular-nums text-xs font-semibold text-amber-500"
+                >
+                  {formatThaiTime(targetHour)}
+                </span>
                 <button
-                  key={preset.label}
                   type="button"
-                  onClick={() => onChangeHour(preset.hour)}
-                  className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-amber-500 ${
-                    isActive
-                      ? 'bg-amber-500 text-white shadow-sm'
-                      : isNight
-                        ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  onClick={() => setTimeCollapsed((prev) => !prev)}
+                  aria-expanded={!timeCollapsed}
+                  aria-label={timeCollapsed ? 'ขยายแถบปรับเวลา' : 'ย่อแถบปรับเวลา'}
+                  className={`flex h-6 w-6 items-center justify-center rounded-md transition-colors ${
+                    isNight ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="whitespace-nowrap">{preset.label}</span>
+                  {timeCollapsed ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  )}
                 </button>
-              );
-            })}
+              </div>
+            </div>
+
+            {!timeCollapsed && (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="time-of-day-slider" className="sr-only">
+                    ปรับเวลา กลางวัน-กลางคืน
+                  </label>
+                  <input
+                    id="time-of-day-slider"
+                    type="range"
+                    min={6}
+                    max={22}
+                    step={0.25}
+                    value={targetHour}
+                    onChange={(e) => onChangeHour(parseFloat(e.target.value))}
+                    className="h-2 w-full cursor-pointer accent-amber-500"
+                  />
+                  <div className={`flex justify-between text-[10px] tabular-nums ${mutedText}`}>
+                    <span>06:00</span>
+                    <span>12:00</span>
+                    <span>22:00</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {TIME_PRESETS.map((preset) => {
+                    const Icon = preset.icon;
+                    const isActive = Math.abs(targetHour - preset.hour) < 0.6;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() => onChangeHour(preset.hour)}
+                        className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-amber-500 ${
+                          isActive
+                            ? 'bg-amber-500 text-white shadow-sm'
+                            : isNight
+                              ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="whitespace-nowrap">{preset.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </section>
+
+          {/* Live 4-Direction Compass Rose + Mobile/Desktop +/- Zoom Controls */}
+          <div className="pointer-events-auto flex flex-col items-end gap-2">
+            <div
+              role="region"
+              aria-label="เข็มทิศบอกทิศทั้ง 4 ทิศ (เหนือ ใต้ ออก ตก)"
+              data-testid="compass-widget"
+              title="เข็มทิศบอกทิศ: เหนือ (N) · ใต้ (S) · ตะวันออก (E) · ตะวันตก (W)"
+              className={`relative flex h-16 w-16 items-center justify-center rounded-full border shadow-lg sm:h-[74px] sm:w-[74px] ${panelSurface}`}
+            >
+              <div
+                ref={compassDialRef}
+                className="relative h-full w-full transition-transform duration-75"
+              >
+                <span className="absolute left-1/2 top-0.5 -translate-x-1/2 rounded bg-red-600 px-1 text-[9px] font-bold leading-tight text-white shadow-xs sm:text-[10px]">
+                  เหนือ
+                </span>
+                <span className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 text-[9px] font-bold sm:text-[10px] ${mutedText}`}>
+                  ใต้
+                </span>
+                <span className={`absolute right-1 top-1/2 -translate-y-1/2 text-[9px] font-bold sm:text-[10px] ${mutedText}`}>
+                  ออก
+                </span>
+                <span className={`absolute left-1 top-1/2 -translate-y-1/2 text-[9px] font-bold sm:text-[10px] ${mutedText}`}>
+                  ตก
+                </span>
+                {/* Center Compass Needle */}
+                <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+                  <div className="h-0 w-0 border-x-[4px] border-b-[11px] border-x-transparent border-b-red-500 sm:border-b-[13px]" />
+                  <div className="h-0 w-0 border-x-[4px] border-t-[11px] border-x-transparent border-t-slate-400 sm:border-t-[13px]" />
+                </div>
+              </div>
+            </div>
+
+            <div
+              aria-label="ปุ่มซูมเข้าออกแผนที่"
+              className={`flex flex-col overflow-hidden rounded-xl border shadow-lg ${panelSurface}`}
+            >
+              <button
+                type="button"
+                onClick={onZoomIn}
+                aria-label="ซูมเข้า"
+                className={`flex h-9 w-9 items-center justify-center border-b transition-colors sm:h-8 sm:w-8 ${subtleDivider} ${
+                  isNight ? 'hover:bg-slate-800 active:bg-slate-700' : 'hover:bg-slate-100 active:bg-slate-200'
+                }`}
+              >
+                <Plus className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                onClick={onZoomOut}
+                aria-label="ซูมออก"
+                className={`flex h-9 w-9 items-center justify-center transition-colors sm:h-8 sm:w-8 ${
+                  isNight ? 'hover:bg-slate-800 active:bg-slate-700' : 'hover:bg-slate-100 active:bg-slate-200'
+                }`}
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+            </div>
           </div>
-        </section>
+        </div>
       </div>
 
       {/* Bottom Row: Selected Building Info Card OR Avatar Walk Controls & Nearby Indicator */}
@@ -668,6 +878,77 @@ export function CampusHUD({
           <div className="hidden w-44 lg:block" />
         )}
       </div>
+
+      {/* 2D Overview School Map Preview & Download Modal */}
+      {map2dOpen && map2dDataUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="แผนที่โรงเรียน 2 มิติ"
+          className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-3 sm:p-6"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMap2dOpen(false);
+          }}
+        >
+          <div
+            className={`flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border shadow-2xl ${panelSurface}`}
+          >
+            <div className={`flex items-center justify-between border-b px-4 py-3 ${subtleDivider}`}>
+              <div className="flex items-center gap-2 min-w-0">
+                <MapIcon className="h-5 w-5 shrink-0 text-sky-500" />
+                <h2 className="font-display truncate text-sm font-bold sm:text-base">
+                  แผนที่ภาพรวมโรงเรียนโคกสะอาดวิทยาคม (2 มิติ)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMap2dOpen(false)}
+                aria-label="ปิดหน้าต่างแผนที่ 2 มิติ"
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
+                  isNight ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
+                }`}
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto bg-slate-100 p-2 sm:p-4">
+              <img
+                src={map2dDataUrl}
+                alt="แผนที่ผังบริเวณโรงเรียนโคกสะอาดวิทยาคม แบบ 2 มิติ"
+                className="mx-auto h-auto max-h-[68vh] w-full rounded-xl border border-slate-200 object-contain shadow-sm"
+              />
+            </div>
+
+            <div className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 ${subtleDivider}`}>
+              <p className={`text-xs ${mutedText}`}>
+                ภาพผังรวมอาคารเรียน สนามกีฬา ถนน และจุดสำคัญทั้งหมดในรูปแบบ 2 มิติ
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMap2dOpen(false)}
+                  className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
+                    isNight
+                      ? 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  ปิด
+                </button>
+                <a
+                  href={map2dDataUrl}
+                  download="แผนที่โรงเรียนโคกสะอาดวิทยาคม-2D.png"
+                  className="flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-amber-600"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>ดาวน์โหลดแผนที่ 2D (PNG)</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

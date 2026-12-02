@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   CAMPUS_LOCATIONS,
   OVERVIEW_CAMERA,
+  computeCompassNorthDeg,
   computeTimeOfDayState,
   ndcToScreen,
   type CampusLocation,
@@ -29,13 +30,16 @@ interface SchoolMapCanvasProps {
   showLabels: boolean;
   overviewTrigger: number;
   avatarMode: boolean;
+  zoomSignal: { delta: number; seq: number };
   virtualInputRef: MutableRefObject<AvatarInput>;
+  compassDialRef: MutableRefObject<HTMLDivElement | null>;
   onSelectLocation: (id: string | null) => void;
   onNearbyLocationChange: (id: string | null) => void;
 }
 
 // Reusable scratch math objects (zero GC in render loop)
 const _v3 = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
 const _targetPos = new THREE.Vector3();
 const _targetLook = new THREE.Vector3();
 const _skyCol = new THREE.Color();
@@ -52,7 +56,9 @@ export function SchoolMapCanvas({
   showLabels,
   overviewTrigger,
   avatarMode,
+  zoomSignal,
   virtualInputRef,
+  compassDialRef,
   onSelectLocation,
   onNearbyLocationChange,
 }: SchoolMapCanvasProps) {
@@ -82,9 +88,13 @@ export function SchoolMapCanvas({
   const virtualInputRefBridge = useRef(virtualInputRef);
   virtualInputRefBridge.current = virtualInputRef;
 
+  const compassDialRefBridge = useRef(compassDialRef);
+  compassDialRefBridge.current = compassDialRef;
+
   const avatarStateRef = useRef<AvatarState>({ ...AVATAR_SPAWN });
   const lastNearbyIdRef = useRef<string | null>(null);
   const syncAvatarModeRef = useRef<(enabled: boolean) => void>(() => {});
+  const applyZoomStepRef = useRef<(delta: number) => void>(() => {});
 
   const flyStateRef = useRef<{
     active: boolean;
@@ -127,6 +137,12 @@ export function SchoolMapCanvas({
     syncAvatarModeRef.current(avatarMode);
     requestRenderRef.current();
   }, [avatarMode]);
+
+  // React to HUD +/- zoom buttons
+  useEffect(() => {
+    if (zoomSignal.seq === 0) return;
+    applyZoomStepRef.current(zoomSignal.delta);
+  }, [zoomSignal]);
 
   // React to time-of-day slider updates
   useEffect(() => {
@@ -205,11 +221,18 @@ export function SchoolMapCanvas({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(...OVERVIEW_CAMERA.target);
     controls.enableDamping = !isSoftwareGl;
-    controls.dampingFactor = 0.07;
+    controls.dampingFactor = 0.08;
     controls.enablePan = true;
     controls.screenSpacePanning = false;
-    controls.minDistance = 12;
-    controls.maxDistance = 175;
+    controls.rotateSpeed = 0.88;
+    controls.zoomSpeed = 1.25;
+    controls.panSpeed = 0.95;
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
+    controls.minDistance = 10;
+    controls.maxDistance = 185;
     controls.minPolarAngle = 0.14;
     controls.maxPolarAngle = Math.PI / 2 - 0.06;
     controls.update();
@@ -320,8 +343,15 @@ export function SchoolMapCanvas({
 
     applyTimeOfDay(currentHourRef.current);
 
-    // Project 3D building anchors onto floating HTML buttons
+    // Project 3D building anchors onto floating HTML buttons & sync live 4-direction compass
     const updateFloatingLabels = () => {
+      const compassEl = compassDialRefBridge.current.current;
+      if (compassEl) {
+        camera.getWorldDirection(_camDir);
+        const northDeg = computeCompassNorthDeg(_camDir.x, _camDir.z);
+        compassEl.style.transform = `rotate(${northDeg.toFixed(1)}deg)`;
+      }
+
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
       const visible = showLabelsRef.current;
@@ -443,7 +473,7 @@ export function SchoolMapCanvas({
     window.addEventListener('blur', onBlur);
     window.addEventListener('campus-avatar-input', onVirtualPulse);
 
-    // Raycasting on canvas click & 360-degree avatar orbit drag
+    // Raycasting on canvas click & 360-degree avatar orbit drag + 2-finger pinch zoom
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let downX = 0;
@@ -451,19 +481,55 @@ export function SchoolMapCanvas({
     let lastDragX = 0;
     let lastDragY = 0;
     let isDraggingAvatarCam = false;
+    let prevPinchDist: number | null = null;
+    const activePointers = new Map<number, { x: number; y: number }>();
+
+    const getPinchDistance = () => {
+      const pts = Array.from(activePointers.values());
+      if (pts.length < 2) return null;
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    };
 
     const onPointerDown = (e: PointerEvent) => {
+      activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       downX = e.clientX;
       downY = e.clientY;
       lastDragX = e.clientX;
       lastDragY = e.clientY;
       if (avatarModeRef.current) {
-        isDraggingAvatarCam = true;
+        if (activePointers.size >= 2) {
+          prevPinchDist = getPinchDistance();
+          isDraggingAvatarCam = false;
+        } else {
+          isDraggingAvatarCam = true;
+          prevPinchDist = null;
+        }
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      if (!avatarModeRef.current || !isDraggingAvatarCam) return;
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (!avatarModeRef.current) return;
+
+      if (activePointers.size >= 2) {
+        const dist = getPinchDistance();
+        if (dist !== null && prevPinchDist !== null) {
+          const pinchDelta = dist - prevPinchDist;
+          avatarStateRef.current.cameraDistance = THREE.MathUtils.clamp(
+            avatarStateRef.current.cameraDistance - pinchDelta * 0.03,
+            4.0,
+            18.0
+          );
+          avatarCamSettling = true;
+          requestRenderRef.current();
+        }
+        prevPinchDist = dist;
+        return;
+      }
+
+      if (!isDraggingAvatarCam) return;
       const dx = e.clientX - lastDragX;
       const dy = e.clientY - lastDragY;
       lastDragX = e.clientX;
@@ -479,9 +545,13 @@ export function SchoolMapCanvas({
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) {
+        prevPinchDist = null;
+      }
       isDraggingAvatarCam = false;
       const moveDist = Math.hypot(e.clientX - downX, e.clientY - downY);
-      if (moveDist > 6) return;
+      if (moveDist > 6 || activePointers.size > 0) return;
 
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -497,6 +567,12 @@ export function SchoolMapCanvas({
       }
     };
 
+    const onPointerCancel = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) prevPinchDist = null;
+      isDraggingAvatarCam = false;
+    };
+
     const onWheel = (e: WheelEvent) => {
       if (!avatarModeRef.current) return;
       e.preventDefault();
@@ -509,9 +585,33 @@ export function SchoolMapCanvas({
       requestRenderRef.current();
     };
 
+    applyZoomStepRef.current = (delta: number) => {
+      if (avatarModeRef.current) {
+        avatarStateRef.current.cameraDistance = THREE.MathUtils.clamp(
+          avatarStateRef.current.cameraDistance + delta * 2.2,
+          4.0,
+          18.0
+        );
+        avatarCamSettling = true;
+        requestRenderRef.current();
+        return;
+      }
+      flyStateRef.current.active = false;
+      _v3.copy(camera.position).sub(controls.target);
+      const currentDist = _v3.length();
+      const factor = delta < 0 ? 0.76 : 1.3;
+      const nextDist = THREE.MathUtils.clamp(currentDist * factor, 10, 185);
+      _v3.setLength(nextDist);
+      camera.position.copy(controls.target).add(_v3);
+      controls.update();
+      updateFloatingLabels();
+      requestRenderRef.current();
+    };
+
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
     // Cancel camera fly-to when user grabs OrbitControls
@@ -774,6 +874,7 @@ export function SchoolMapCanvas({
       window.removeEventListener('campus-avatar-input', onVirtualPulse);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
       controls.removeEventListener('start', onControlStart);
       controls.removeEventListener('change', onControlChange);
       controls.dispose();
@@ -843,7 +944,7 @@ export function SchoolMapCanvas({
               }`}
             >
               <span
-                className={`whitespace-nowrap rounded-lg border px-2.5 py-1 text-xs font-semibold shadow-md ${
+                className={`whitespace-nowrap rounded-lg border px-2 py-0.5 text-[11px] font-semibold shadow-md sm:px-2.5 sm:py-1 sm:text-xs ${
                   isSelected
                     ? 'border-amber-400 bg-amber-500 text-white'
                     : isNightUi

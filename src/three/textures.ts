@@ -42,6 +42,8 @@ export interface CampusTextures {
   roofCorrugatedBump: THREE.CanvasTexture;
   radialGlow: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
+  tubtimSign: THREE.CanvasTexture;
+  benchCeramicTile: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -310,6 +312,41 @@ export function createCampusTextures(maxAniso: number): CampusTextures {
   csCtx.fillRect(0, 0, 128, 128);
   const contactShadow = finalizeColorTex(csC, maxAniso);
 
+  // 15. Tubtim Building Nameplate Sign ("อาคารทับทิม")
+  const [tbC, tbCtx] = createCanvas(512, 224);
+  tbCtx.fillStyle = '#E11D48';
+  tbCtx.fillRect(0, 0, 512, 224);
+  tbCtx.strokeStyle = '#FFFFFF';
+  tbCtx.lineWidth = 10;
+  tbCtx.strokeRect(10, 10, 492, 204);
+  tbCtx.fillStyle = '#FFFFFF';
+  tbCtx.textAlign = 'center';
+  tbCtx.font = 'bold 72px "Prompt", "Noto Sans Thai", sans-serif';
+  tbCtx.fillText('อาคารทับทิม', 256, 118);
+  tbCtx.font = '600 30px "Noto Sans Thai", sans-serif';
+  tbCtx.fillText('Tubtim Building', 256, 174);
+  const tubtimSign = finalizeColorTex(tbC, maxAniso);
+
+  // 16. White Ceramic Tile Grid for Concrete Benches (Photo 2)
+  const [btC, btCtx] = createCanvas(256, 128);
+  btCtx.fillStyle = '#F8FAFC';
+  btCtx.fillRect(0, 0, 256, 128);
+  btCtx.strokeStyle = '#CBD5E1';
+  btCtx.lineWidth = 3;
+  for (let tx = 0; tx <= 256; tx += 32) {
+    btCtx.beginPath();
+    btCtx.moveTo(tx, 0);
+    btCtx.lineTo(tx, 128);
+    btCtx.stroke();
+  }
+  for (let ty = 0; ty <= 128; ty += 32) {
+    btCtx.beginPath();
+    btCtx.moveTo(0, ty);
+    btCtx.lineTo(256, ty);
+    btCtx.stroke();
+  }
+  const benchCeramicTile = finalizeColorTex(btC, maxAniso, 2, 1);
+
   const all = [
     schoolSignMain,
     gateWallSign,
@@ -326,6 +363,8 @@ export function createCampusTextures(maxAniso: number): CampusTextures {
     roofCorrugatedBump,
     radialGlow,
     contactShadow,
+    tubtimSign,
+    benchCeramicTile,
   ];
 
   return {
@@ -344,6 +383,8 @@ export function createCampusTextures(maxAniso: number): CampusTextures {
     roofCorrugatedBump,
     radialGlow,
     contactShadow,
+    tubtimSign,
+    benchCeramicTile,
     dispose: () => {
       all.forEach((t) => t.dispose());
     },

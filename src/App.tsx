@@ -10,6 +10,10 @@ export default function App() {
   const [overviewTrigger, setOverviewTrigger] = useState<number>(0);
   const [avatarMode, setAvatarMode] = useState<boolean>(false);
   const [nearbyId, setNearbyId] = useState<string | null>(null);
+  const [zoomSignal, setZoomSignal] = useState<{ delta: number; seq: number }>({
+    delta: 0,
+    seq: 0,
+  });
 
   const virtualInputRef = useRef<AvatarInput>({
     forward: 0,
@@ -18,6 +22,7 @@ export default function App() {
     sprint: false,
     jump: false,
   });
+  const compassDialRef = useRef<HTMLDivElement>(null);
 
   const handleResetOverview = useCallback(() => {
     virtualInputRef.current = {
@@ -64,6 +69,14 @@ export default function App() {
     setSelectedId(id);
   }, []);
 
+  const handleZoomIn = useCallback(() => {
+    setZoomSignal((prev) => ({ delta: -1, seq: prev.seq + 1 }));
+  }, []);
+
+  const handleZoomOut = useCallback(() => {
+    setZoomSignal((prev) => ({ delta: 1, seq: prev.seq + 1 }));
+  }, []);
+
   return (
     <main className="relative h-screen w-screen overflow-hidden" data-avatar-mode={avatarMode ? 'on' : 'off'}>
       <SchoolMapCanvas
@@ -72,7 +85,9 @@ export default function App() {
         showLabels={showLabels}
         overviewTrigger={overviewTrigger}
         avatarMode={avatarMode}
+        zoomSignal={zoomSignal}
         virtualInputRef={virtualInputRef}
+        compassDialRef={compassDialRef}
         onSelectLocation={handleSelectLocation}
         onNearbyLocationChange={setNearbyId}
       />
@@ -83,11 +98,14 @@ export default function App() {
         avatarMode={avatarMode}
         nearbyId={nearbyId}
         virtualInputRef={virtualInputRef}
+        compassDialRef={compassDialRef}
         onSelectLocation={handleSelectLocation}
         onChangeHour={setTargetHour}
         onToggleLabels={handleToggleLabels}
         onResetOverview={handleResetOverview}
         onToggleAvatarMode={handleToggleAvatarMode}
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
       />
     </main>
   );

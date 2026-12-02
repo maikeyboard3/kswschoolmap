@@ -36,6 +36,11 @@ export interface CampusMaterials {
   lampBulb: THREE.MeshStandardMaterial;
   lampPool: THREE.MeshBasicMaterial;
   contactShadow: THREE.MeshBasicMaterial;
+  roofLightBlue: THREE.MeshStandardMaterial;
+  wallLightBlueWainscot: THREE.MeshStandardMaterial;
+  benchCeramicTop: THREE.MeshStandardMaterial;
+  benchBaseMint: THREE.MeshStandardMaterial;
+  chalkboardGreen: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
@@ -346,6 +351,49 @@ export function createCampusMaterials(tex: CampusTextures): CampusMaterials {
     })
   );
 
+  const roofLightBlue = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x93c5fd,
+      bumpMap: tex.roofCorrugatedBump,
+      bumpScale: 0.07,
+      roughness: 0.4,
+      metalness: 0.25,
+    })
+  );
+
+  const wallLightBlueWainscot = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xcfe8f7,
+      roughness: 0.82,
+      metalness: 0.02,
+    })
+  );
+
+  const benchCeramicTop = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex.benchCeramicTile,
+      roughness: 0.35,
+      metalness: 0.05,
+    })
+  );
+
+  const benchBaseMint = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xd1fae5,
+      roughness: 0.72,
+      metalness: 0.02,
+    })
+  );
+
+  const chalkboardGreen = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x14532d,
+      roughness: 0.75,
+      metalness: 0.02,
+    })
+  );
+
   return {
     groundGrass,
     groundOuter,
@@ -381,6 +429,11 @@ export function createCampusMaterials(tex: CampusTextures): CampusMaterials {
     lampBulb,
     lampPool,
     contactShadow,
+    roofLightBlue,
+    wallLightBlueWainscot,
+    benchCeramicTop,
+    benchBaseMint,
+    chalkboardGreen,
     dispose: () => {
       created.forEach((m) => m.dispose());
     },

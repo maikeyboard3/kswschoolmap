@@ -357,32 +357,32 @@ export function createSchoolPeopleSystem(
   const chairGeo = trackGeo(new THREE.BoxGeometry(0.36, 0.32, 0.36));
 
   const addClassroomCluster = (cx: number, cy: number, cz: number) => {
-    // Whiteboard on back/side wall
+    // Whiteboard on East interior partition wall
     const boardFrame = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.08, 1.0, 2.2)),
       boardFrameMat
     );
-    boardFrame.position.set(cx + 2.1, cy + 1.45, cz);
+    boardFrame.position.set(cx + 1.82, cy + 1.45, cz);
     root.add(boardFrame);
     const board = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(0.09, 0.88, 2.05)),
       boardMat
     );
-    board.position.set(cx + 2.08, cy + 1.45, cz);
+    board.position.set(cx + 1.8, cy + 1.45, cz);
     root.add(board);
 
     // Classroom Teacher facing the seated students
     const teacher = spawnCharacter('teacher', 'standing');
-    teacher.group.position.set(cx + 1.45, cy, cz);
+    teacher.group.position.set(cx + 1.2, cy, cz);
     teacher.group.rotation.y = -Math.PI / 2;
     root.add(teacher.group);
 
     // 4 Seated Boy & Girl Students at wooden desks facing the Teacher (+X)
     const offsets: Array<[number, number, 'boy' | 'girl']> = [
-      [0.2, -0.65, 'girl'],
-      [0.2, 0.65, 'boy'],
-      [-1.0, -0.65, 'boy'],
-      [-1.0, 0.65, 'girl'],
+      [0.15, -0.65, 'girl'],
+      [0.15, 0.65, 'boy'],
+      [-0.95, -0.65, 'boy'],
+      [-0.95, 0.65, 'girl'],
     ];
     offsets.forEach(([ox, oz, role]) => {
       const desk = new THREE.Mesh(deskTopGeo, deskMat);
@@ -400,14 +400,17 @@ export function createSchoolPeopleSystem(
     });
   };
 
-  // Building 1 Floor 2 classrooms (plinth 0.55 + floor2 height 3.12 = 3.67)
-  addClassroomCluster(-23.0, 3.67, 6.5);
-  addClassroomCluster(-11.0, 3.67, 6.5);
+  // Building 1 Floor 2 partitioned classrooms (plinth 0.55 + floor2 height 3.12 = 3.67)
+  addClassroomCluster(-23.4, 3.67, 6.65);
+  addClassroomCluster(-14.9, 3.67, 6.65);
+  addClassroomCluster(-10.6, 3.67, 6.65);
 
-  // Building 2 Floor 1 & Floor 2 classrooms
+  // Building 2 Floor 1 & Floor 2 partitioned classrooms
   addClassroomCluster(-20.0, 0.55, -7.5);
   addClassroomCluster(-12.5, 0.55, -7.5);
-  addClassroomCluster(-17.0, 3.67, -7.5);
+  addClassroomCluster(-23.4, 3.67, -7.5);
+  addClassroomCluster(-14.9, 3.67, -7.5);
+  addClassroomCluster(-10.6, 3.67, -7.5);
 
   // Seated students eating inside Canteen (at world [-37, 0.75, 21])
   const canteenDiners: Array<[number, number, number, 'boy' | 'girl', number]> = [

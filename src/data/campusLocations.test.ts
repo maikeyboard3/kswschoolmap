@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CAMPUS_LOCATIONS,
+  computeCompassNorthDeg,
   computeTimeOfDayState,
   findOverlappingFootprints,
   formatThaiTime,
@@ -56,7 +57,7 @@ test('all restrooms are named simply ห้องน้ำ and multipurpose buil
   }
 
   const byId = new Map(CAMPUS_LOCATIONS.map((l) => [l.id, l]));
-  assert.equal(byId.get('multipurpose-1')!.shortName, 'อาคารอเนกประสงค์ 1');
+  assert.equal(byId.get('multipurpose-1')!.shortName, 'อาคารทับทิม');
   assert.equal(byId.get('multipurpose-2')!.shortName, 'อาคารอเนกประสงค์ 2');
 });
 
@@ -106,9 +107,11 @@ test('updated spatial relationships match the revised school map', () => {
   assert.ok(rb4.position[0] < b4.position[0]);
   assert.ok(rb4.position[2] < b4.position[2]);
   assert.ok(rb4.position[2] > pond.position[2]);
-  // Shifted West Teacher Houses north before reaching the Pond
+  // Shifted West Teacher Houses closer to Giant Rain Tree, stopping before the Pond
+  const rainTree = byId.get('giant-rain-tree')!;
   assert.ok(housesWest.position[2] <= -35);
   assert.ok(housesWest.position[2] > pond.position[2]);
+  assert.ok(Math.abs(housesWest.position[0] - rainTree.position[0]) < 10);
   // Large pond is north (-Z) behind Building 4
   assert.ok(pond.position[2] < b4.position[2]);
   // Petanque court moved close to Teacher Garage; Water Tower placed at corner before turning to Building 4
@@ -125,9 +128,9 @@ test('updated spatial relationships match the revised school map', () => {
     Math.abs(waterTower.position[2] - b4.position[2]) <
       Math.abs(petanque.position[2] - b4.position[2])
   );
-  // East Teacher House shifted north of Auditorium 2
+  // East Teacher House aligned directly with Auditorium 2 (same Z axis)
   const eastHouse = byId.get('teacher-house-east')!;
-  assert.ok(eastHouse.position[2] < aud2.position[2]);
+  assert.ok(Math.abs(eastHouse.position[2] - aud2.position[2]) <= 0.5);
 });
 
 test('day and night lighting transitions work smoothly', () => {
@@ -153,4 +156,11 @@ test('ndcToScreen maps coordinates and hides points behind camera', () => {
 
   const behind = ndcToScreen(0, 0, 1.5, 1440, 900);
   assert.equal(behind.visible, false);
+});
+
+test('computeCompassNorthDeg aligns North (-Z) to 0deg and cardinal directions accurately', () => {
+  assert.equal(Math.round(computeCompassNorthDeg(0, -1)), 0);
+  assert.equal(Math.round(computeCompassNorthDeg(1, 0)), -90);
+  assert.equal(Math.round(computeCompassNorthDeg(-1, 0)), 90);
+  assert.equal(Math.abs(Math.round(computeCompassNorthDeg(0, 1))), 180);
 });
