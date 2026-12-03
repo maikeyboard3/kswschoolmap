@@ -4,10 +4,16 @@ import {
   AVATAR_SPRINT_SPEED,
   AVATAR_SPAWN,
   AVATAR_WALK_SPEED,
+  CAMPUS_SEATS,
   buildCampusObstacles,
   computeAvatarCameraPose,
   findNearestCampusLocation,
+  findNearestSeat,
+  getFloorElevationAt,
+  getInteriorLocationAt,
   resolveAvatarObstacles,
+  sitOnSeat,
+  standUpFromSeat,
   stepAvatarWalk,
 } from './avatarWalk';
 
@@ -97,9 +103,10 @@ test('avatar can sprint faster and jump cleanly with gravity landing back on gro
   assert.equal(jumpState.y, 0);
 });
 
-test('avatar can walk through Building 1 and Building 2 open through-corridors but stops at solid walls', () => {
+test('avatar can walk inside hollow buildings, climb stages, and still stops at solid walls', () => {
   const obstacles = buildCampusObstacles();
 
+  // Building 1 & Building 2 through-corridors
   const b1Corr = resolveAvatarObstacles(-9.8, 7.0, 0.55, obstacles);
   assert.equal(b1Corr.x, -9.8);
   assert.equal(b1Corr.z, 7.0);
@@ -108,8 +115,73 @@ test('avatar can walk through Building 1 and Building 2 open through-corridors b
   assert.equal(b2Corr.x, -25.3);
   assert.equal(b2Corr.z, -7.0);
 
-  const canteenHit = resolveAvatarObstacles(-37, 21, 0.55, obstacles);
-  assert.ok(canteenHit.x !== -37 || canteenHit.z !== 21);
+  // Canteen: East doorway (-33.5, 21) and interior floor (-37, 21) are open, West outer wall blocks
+  const canteenInside = resolveAvatarObstacles(-37, 21, 0.48, obstacles);
+  assert.equal(canteenInside.x, -37);
+  assert.equal(canteenInside.z, 21);
+  assert.equal(getInteriorLocationAt(-37, 21), 'canteen');
+  assert.equal(getFloorElevationAt(-37, 21), 0.75);
+
+  const canteenWestWallHit = resolveAvatarObstacles(-40.4, 21, 0.48, obstacles);
+  assert.ok(canteenWestWallHit.x !== -40.4);
+
+  // Auditorium 1: open West doorway, central aisle, East raised stage, and attached South Restroom
+  const aud1Aisle = resolveAvatarObstacles(25, 42, 0.48, obstacles);
+  assert.equal(aud1Aisle.x, 25);
+  assert.equal(aud1Aisle.z, 42);
+  assert.equal(getInteriorLocationAt(25, 42), 'auditorium-1');
+  assert.equal(getFloorElevationAt(25, 42), 0.45);
+  assert.equal(getFloorElevationAt(32, 42), 1.17);
+
+  const aud1Apron = resolveAvatarObstacles(17.5, 49, 0.48, obstacles);
+  assert.equal(aud1Apron.x, 17.5);
+  assert.equal(aud1Apron.z, 49);
+  assert.equal(getFloorElevationAt(17.5, 49), 0.28);
+
+  const aud1Restroom = resolveAvatarObstacles(22, 49, 0.48, obstacles);
+  assert.equal(aud1Restroom.x, 22);
+  assert.equal(aud1Restroom.z, 49);
+  assert.equal(getInteriorLocationAt(22, 49), 'auditorium-1');
+
+  // อาคารทับทิม open through shutter
+  const tubtimInside = resolveAvatarObstacles(-32.4, 41, 0.48, obstacles);
+  assert.equal(tubtimInside.x, -32.4);
+  assert.equal(tubtimInside.z, 41);
+  assert.equal(getInteriorLocationAt(-32.4, 41), 'multipurpose-1');
+
+  // Restroom near B4 & Buddha Pavilion sanctuary terrace
+  const rrB4 = resolveAvatarObstacles(7.5, -42.5, 0.48, obstacles);
+  assert.equal(rrB4.x, 7.5);
+  assert.equal(rrB4.z, -42.5);
+  assert.equal(getInteriorLocationAt(7.5, -42.5), 'restroom-b4');
+});
+
+test('avatar can sit on nearby campus benches/chairs and stand up automatically on movement', () => {
+  const obstacles = buildCampusObstacles();
+  const seat = findNearestSeat(-15.5, 32.5);
+  assert.ok(seat, 'Should detect futsal bench seat nearby');
+
+  const seated = sitOnSeat(AVATAR_SPAWN, seat!);
+  assert.equal(seated.isSitting, true);
+  assert.equal(seated.seatId, seat!.id);
+  assert.equal(seated.x, seat!.x);
+  assert.equal(seated.z, seat!.z);
+
+  // Orbiting camera while stationary keeps avatar seated
+  const orbited = stepAvatarWalk(seated, { forward: 0, right: 0, turnYaw: 1 }, 0.1, obstacles);
+  assert.equal(orbited.isSitting, true);
+  assert.notEqual(orbited.cameraYaw, seated.cameraYaw);
+
+  // Explicit standUpFromSeat restores standing pose
+  const stood = standUpFromSeat(seated);
+  assert.equal(stood.isSitting, false);
+  assert.equal(stood.seatId, null);
+
+  // Pressing walk while seated stands up automatically and moves
+  const moved = stepAvatarWalk(seated, { forward: 1, right: 0, turnYaw: 0 }, 0.1, obstacles);
+  assert.equal(moved.isSitting, false);
+  assert.equal(moved.isMoving, true);
+  assert.ok(CAMPUS_SEATS.length >= 20);
 });
 
 test('findNearestCampusLocation detects nearby landmark as avatar walks', () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent } from 'react';
 import {
+  Armchair,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -44,6 +45,8 @@ interface CampusHUDProps {
   showLabels: boolean;
   avatarMode: boolean;
   nearbyId: string | null;
+  nearSeat: { id: string; label: string } | null;
+  isSitting: boolean;
   virtualInputRef: MutableRefObject<AvatarInput>;
   compassDialRef: MutableRefObject<HTMLDivElement | null>;
   onSelectLocation: (id: string | null) => void;
@@ -51,6 +54,7 @@ interface CampusHUDProps {
   onToggleLabels: () => void;
   onResetOverview: () => void;
   onToggleAvatarMode: () => void;
+  onToggleSit: () => void;
   onZoomIn: () => void;
   onZoomOut: () => void;
 }
@@ -70,6 +74,8 @@ export function CampusHUD({
   showLabels,
   avatarMode,
   nearbyId,
+  nearSeat,
+  isSitting,
   virtualInputRef,
   compassDialRef,
   onSelectLocation,
@@ -77,6 +83,7 @@ export function CampusHUD({
   onToggleLabels,
   onResetOverview,
   onToggleAvatarMode,
+  onToggleSit,
   onZoomIn,
   onZoomOut,
 }: CampusHUDProps) {
@@ -688,8 +695,28 @@ export function CampusHUD({
                   </button>
                 </div>
               )}
+              {(nearSeat || isSitting) && (
+                <div className={`flex items-center gap-1.5 border-l pl-2 sm:gap-2 sm:pl-2.5 ${subtleDivider}`}>
+                  <Armchair className="h-3.5 w-3.5 text-teal-600" />
+                  <span className="font-medium text-teal-700 dark:text-teal-300">
+                    {nearSeat?.label ?? 'กำลังนั่งพัก'}
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="sit-banner-btn"
+                    onClick={onToggleSit}
+                    className={`rounded-md px-2 py-0.5 text-[11px] font-semibold text-white transition-colors ${
+                      isSitting
+                        ? 'bg-rose-500 hover:bg-rose-600'
+                        : 'bg-teal-600 hover:bg-teal-700'
+                    }`}
+                  >
+                    {isSitting ? 'ลุกขึ้น (F)' : 'นั่งพัก (F)'}
+                  </button>
+                </div>
+              )}
               <span className={`hidden lg:inline ${mutedText}`}>
-                · W A S D / ลูกศร เดิน · Shift วิ่งเร็ว · Spacebar กระโดด · Q / E หรือลากเมาส์หมุน 360°
+                · W A S D / ลูกศร เดิน · Shift วิ่งเร็ว · Spacebar กระโดด · F นั่งพัก · Q / E หมุน 360°
               </span>
             </div>
           ) : selectedLocation ? (
@@ -760,11 +787,28 @@ export function CampusHUD({
         {/* On-Screen 360° Avatar Sprint, Jump & D-Pad Controls (Desktop + Mobile) */}
         {avatarMode ? (
           <div className="flex w-full items-end justify-between gap-2.5 md:w-auto md:justify-end">
-            {/* Sprint Toggle + Jump Action Buttons */}
+            {/* Sprint Toggle + Jump + Sit/Stand Action Buttons */}
             <div
-              aria-label="ปุ่มวิ่งเร็วและกระโดด"
+              aria-label="ปุ่มวิ่งเร็ว กระโดด และนั่งพัก"
               className={`pointer-events-auto flex flex-col gap-1.5 rounded-2xl border p-2 shadow-xl touch-none select-none ${panelSurface}`}
             >
+              {(nearSeat || isSitting) && (
+                <button
+                  type="button"
+                  data-testid="sit-control-btn"
+                  aria-pressed={isSitting}
+                  aria-label={isSitting ? 'ลุกขึ้นจากที่นั่ง' : `นั่งพักที่ ${nearSeat?.label ?? ''}`}
+                  onClick={onToggleSit}
+                  className={`flex h-10 min-w-[96px] items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-white shadow-sm transition-colors sm:h-9 ${
+                    isSitting
+                      ? 'bg-rose-500 hover:bg-rose-600'
+                      : 'bg-teal-600 hover:bg-teal-500'
+                  }`}
+                >
+                  <Armchair className="h-3.5 w-3.5 shrink-0" />
+                  <span>{isSitting ? 'ลุกขึ้น' : 'นั่งพัก'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={sprintActive}

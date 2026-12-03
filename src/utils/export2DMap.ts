@@ -1,4 +1,5 @@
 import { CAMPUS_LOCATIONS, type CampusLocation } from '../data/campusLocations';
+import { CAMPUS_ROADS, SPINE_HEDGE_RUNS } from '../three/campusLayout';
 
 export interface Map2DBounds {
   minX: number;
@@ -224,43 +225,21 @@ export function renderCampus2DMapCanvas(
     ctx.restore();
   }
 
-  // 4. Concrete Roads Network (matching 3D scene exactly)
-  const westRoadLen = Math.hypot(30, 128);
-  const westRoadAngle = Math.atan2(30, 128);
-  drawRoadRect(-5, 60.5, 134, 5.8, 0, '#E2E8F0', '#94A3B8');
-  drawRoadRect(-54, -2, 4.4, westRoadLen, -westRoadAngle, '#E2E8F0', '#94A3B8');
-  drawRoadRect(0, 12, 3.8, 92);
-  drawRoadRect(-16.3, -0.3, 34.6, 3.2);
-  drawRoadRect(-34.2, -7, 2.6, 5.2);
-  drawRoadRect(-24.0, 35.0, 48.0, 3.0);
-  drawRoadRect(-17, 14.5, 34, 2.4);
-  drawRoadRect(-9.8, 12.6, 2.8, 3.6);
-  drawRoadRect(-9.8, 1.9, 2.8, 3.2);
-  drawRoadRect(-25.3, -2.1, 2.6, 3.6);
-  drawRoadRect(-25.3, -11.4, 2.6, 2.6);
-  drawRoadRect(-13.3, -13.0, 26.6, 2.4);
-  drawRoadRect(-25.2, 42.0, 2.6, 14.2);
-  drawRoadRect(-26.8, 47.2, 3.6, 3.8);
-  drawRoadRect(-44.2, 40.5, 3.0, 11.4);
-  drawRoadRect(-46.5, 39.5, 4.4, 3.2);
-  drawRoadRect(-41.8, 41.0, 3.2, 3.0);
-  drawRoadRect(-32.2, 12.5, 2.8, 46);
-  drawRoadRect(-34.2, 7.5, 2.6, 5.2);
-  drawRoadRect(-34.8, 29.8, 5.2, 2.4);
-  drawRoadRect(-34.8, 12.2, 5.2, 2.4);
-  drawRoadRect(-16.8, -18.0, 2.2, 10.0);
-  drawRoadRect(8, 42, 14, 2.8);
-  drawRoadRect(2.9, 7.0, 2.2, 5.2);
-  drawRoadRect(6.8, -30.2, 13.6, 3.4);
-  drawRoadRect(6.5, -28.2, 3.0, 1.6);
-  drawRoadRect(7.5, -36.4, 3.8, 9.6);
-  drawRoadRect(24.0, -27.2, 24.0, 4.0);
-  drawRoadRect(37.6, -23.6, 3.2, 11.2);
-  drawRoadRect(40.0, -20.0, 4.4, 3.0);
-  drawRoadRect(24.0, -31.3, 22.0, 4.4);
-  drawRoadRect(3.2, -0.5, 2.8, 2.4);
+  // 4. Concrete Roads Network (matching 3D scene via shared CAMPUS_ROADS)
+  CAMPUS_ROADS.forEach((road) => {
+    const isOuterRoad = road.id === 'front-road' || road.id === 'west-perimeter-road';
+    drawRoadRect(
+      road.x,
+      road.z,
+      road.visualW ?? road.w,
+      road.d,
+      road.rotY ?? 0,
+      isOuterRoad ? '#E2E8F0' : '#CBD5E1',
+      '#94A3B8'
+    );
+  });
 
-  // Spine Road Hedges (up to Building 2 with road gaps)
+  // Spine Road Hedges (up to Building 2 with road & walkway gaps)
   const drawHedgeStrip = (hx: number, zMin: number, zMax: number) => {
     const p = toPt(hx, (zMin + zMax) * 0.5);
     const hw = toLen(0.62);
@@ -268,18 +247,7 @@ export function renderCampus2DMapCanvas(
     ctx.fillStyle = '#15803D';
     ctx.fillRect(p.x - hw / 2, p.y - hh / 2, hw, hh);
   };
-  [
-    [36.8, 52.6],
-    [16.0, 33.2],
-    [1.6, 13.0],
-    [-3.8, -2.1],
-  ].forEach(([z1, z2]) => drawHedgeStrip(-2.25, z1, z2));
-  [
-    [43.7, 52.6],
-    [9.9, 40.3],
-    [1.0, 4.1],
-    [-3.8, -2.0],
-  ].forEach(([z1, z2]) => drawHedgeStrip(2.25, z1, z2));
+  SPINE_HEDGE_RUNS.forEach((run) => drawHedgeStrip(run.x, run.zMin, run.zMax));
 
   // Road center dashed markings on main spine & front road
   ctx.save();
@@ -416,9 +384,9 @@ export function renderCampus2DMapCanvas(
     });
   }
 
-  // Petanque Court
+  // Petanque Court (aligned with Building 2 at z = -7.0)
   {
-    const c = toPt(7.5, -0.5);
+    const c = toPt(7.5, -7.0);
     const w = toLen(6.8);
     const h = toLen(6.0);
     ctx.fillStyle = '#EAB308';
@@ -480,8 +448,10 @@ export function renderCampus2DMapCanvas(
   drawBuildingBox(-17, -7, 25.4, 6.8, '#EA580C', '#9A3412', 0, 'x');
   // Building 4 (4-story)
   drawBuildingBox(24, -37, 21, 7.2, '#3B82F6', '#1E3A8A', 0, 'x');
-  // Auditoriums 1 & 2
+  // Auditoriums 1 & 2 (+ Aud 1 Attached South Restroom & West Protruding Apron)
   drawBuildingBox(25, 42, 20, 10.6, '#10B981', '#065F46', 0, 'x');
+  drawRoadRect(17.95, 49.25, 3.2, 4.0, 0, '#E2E8F0', '#94A3B8');
+  drawBuildingBox(23.5, 49.0, 8.1, 3.5, '#FACC15', '#854D0E', 0, 'x');
   drawBuildingBox(25, -20, 21, 10.6, '#059669', '#064E3B', 0, 'x');
   // อาคารทับทิม (Multipurpose 1)
   drawBuildingBox(-34, 41, 12.8, 7.2, '#93C5FD', '#DC2626', 0, 'x');
@@ -498,12 +468,12 @@ export function renderCampus2DMapCanvas(
   drawBuildingBox(7.5, -42.5, 5.2, 3.8, '#FACC15', '#854D0E', 0, 'z');
   // Teacher Garage (West-facing)
   drawBuildingBox(6.5, 7, 5.4, 6.4, '#DC2626', '#7F1D1D', 0, 'z');
-  // 2 Rest Salas (light-blue roof per Photo 1)
-  drawBuildingBox(-24.8, 22.8, 2.8, 3.8, '#7DD3FC', '#0369A1', 0, 'z');
-  drawBuildingBox(-24.8, 30.2, 2.8, 3.8, '#7DD3FC', '#0369A1', 0, 'z');
-  // Buddha Pavilion & Spirit House
-  drawBuildingBox(-4.8, 27, 3.0, 3.0, '#F59E0B', '#92400E', 0, 'none');
-  drawBuildingBox(-4.8, 21, 2.2, 2.2, '#FBBF24', '#92400E', 0, 'none');
+  // 2 Rest Salas (rotated 90deg — North-South walk-through, light-blue roof)
+  drawBuildingBox(-24.8, 22.8, 2.75, 2.8, '#7DD3FC', '#0369A1', 0, 'z');
+  drawBuildingBox(-24.8, 30.2, 2.75, 2.8, '#7DD3FC', '#0369A1', 0, 'z');
+  // Buddha Pavilion (light-blue roof / cobalt-blue gables) & Spirit House
+  drawBuildingBox(-4.4, 27.2, 3.6, 3.6, '#7DD3FC', '#1D4ED8', 0, 'x');
+  drawBuildingBox(-4.6, 21.5, 2.4, 3.2, '#FBBF24', '#92400E', 0, 'none');
   // Water Tower
   {
     const c = toPt(6.5, -25);
@@ -552,6 +522,25 @@ export function renderCampus2DMapCanvas(
   };
 
   drawTree(-8.5, -20, 4.3, '#15803D'); // Giant Rain Tree
+  // Bodhi Tree (ต้นโพธิ์ใหญ่) & Tamarind Tree (ต้นมะขาม) behind Buddha Pavilion + 2 Marble Table Sets
+  drawTree(-7.35, 27.8, 2.35, '#16A34A');
+  drawTree(-7.55, 24.3, 1.55, '#15803D');
+  [-7.25].forEach((mx) => {
+    [26.25, 29.25].forEach((mz) => {
+      const mp = toPt(mx, mz);
+      ctx.beginPath();
+      ctx.arc(mp.x, mp.y, toLen(0.65), 0, Math.PI * 2);
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fill();
+      ctx.strokeStyle = '#64748B';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+  });
+
+  // 6 Spaced Trees behind Flagpole stage from Spirit House to Rest Salas (z = 16.2)
+  [-5.6, -9.4, -13.2, -17.0, -20.8, -24.6].forEach((fx) => drawTree(fx, 16.2, 0.95, '#15803D'));
+
   const treeCoords: Array<[number, number]> = [
     [-2.8, 48], [-2.8, 41], [-20.6, 48], [-20.6, 37.0],
     [-4.2, 37.2], [-20.6, 42.5], [-11.6, 48.2], [-11.6, 38.2],

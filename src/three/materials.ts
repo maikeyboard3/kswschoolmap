@@ -41,6 +41,12 @@ export interface CampusMaterials {
   benchCeramicTop: THREE.MeshStandardMaterial;
   benchBaseMint: THREE.MeshStandardMaterial;
   chalkboardGreen: THREE.MeshStandardMaterial;
+  balusterTeal: THREE.MeshStandardMaterial;
+  balusterBrown: THREE.MeshStandardMaterial;
+  roofCobaltBlue: THREE.MeshStandardMaterial;
+  buddhaMural: THREE.MeshStandardMaterial;
+  polishedConcrete: THREE.MeshStandardMaterial;
+  curbYellowWhite: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
@@ -394,6 +400,56 @@ export function createCampusMaterials(tex: CampusTextures): CampusMaterials {
     })
   );
 
+  const balusterTeal = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x99d5cf,
+      roughness: 0.45,
+      metalness: 0.05,
+    })
+  );
+
+  const balusterBrown = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x8d6e63,
+      roughness: 0.72,
+      metalness: 0.03,
+    })
+  );
+
+  const roofCobaltBlue = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      roughness: 0.48,
+      metalness: 0.12,
+    })
+  );
+
+  const buddhaMural = reg(
+    new THREE.MeshStandardMaterial({
+      map: tex.buddhaMural,
+      roughness: 0.78,
+      metalness: 0.0,
+    })
+  );
+
+  const polishedConcrete = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      map: tex.polishedConcrete,
+      roughness: 0.2,
+      metalness: 0.14,
+    })
+  );
+
+  const curbYellowWhite = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: tex.curbYellowWhite,
+      roughness: 0.8,
+      metalness: 0.02,
+    })
+  );
+
   return {
     groundGrass,
     groundOuter,
@@ -434,6 +490,12 @@ export function createCampusMaterials(tex: CampusTextures): CampusMaterials {
     benchCeramicTop,
     benchBaseMint,
     chalkboardGreen,
+    balusterTeal,
+    balusterBrown,
+    roofCobaltBlue,
+    buddhaMural,
+    polishedConcrete,
+    curbYellowWhite,
     dispose: () => {
       created.forEach((m) => m.dispose());
     },

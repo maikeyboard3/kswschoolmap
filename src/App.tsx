@@ -10,6 +10,9 @@ export default function App() {
   const [overviewTrigger, setOverviewTrigger] = useState<number>(0);
   const [avatarMode, setAvatarMode] = useState<boolean>(false);
   const [nearbyId, setNearbyId] = useState<string | null>(null);
+  const [nearSeat, setNearSeat] = useState<{ id: string; label: string } | null>(null);
+  const [isSitting, setIsSitting] = useState<boolean>(false);
+  const [sitSignal, setSitSignal] = useState<number>(0);
   const [zoomSignal, setZoomSignal] = useState<{ delta: number; seq: number }>({
     delta: 0,
     seq: 0,
@@ -24,6 +27,18 @@ export default function App() {
   });
   const compassDialRef = useRef<HTMLDivElement>(null);
 
+  const handleSeatStatusChange = useCallback(
+    (seat: { id: string; label: string } | null, sitting: boolean) => {
+      setNearSeat(seat);
+      setIsSitting(sitting);
+    },
+    []
+  );
+
+  const handleToggleSit = useCallback(() => {
+    setSitSignal((c) => c + 1);
+  }, []);
+
   const handleResetOverview = useCallback(() => {
     virtualInputRef.current = {
       forward: 0,
@@ -34,6 +49,8 @@ export default function App() {
     };
     setAvatarMode(false);
     setNearbyId(null);
+    setNearSeat(null);
+    setIsSitting(false);
     setSelectedId(null);
     setOverviewTrigger((c) => c + 1);
   }, []);
@@ -56,6 +73,8 @@ export default function App() {
           jump: false,
         };
         setNearbyId(null);
+        setNearSeat(null);
+        setIsSitting(false);
       }
       return next;
     });
@@ -65,6 +84,8 @@ export default function App() {
     if (id) {
       setAvatarMode(false);
       setNearbyId(null);
+      setNearSeat(null);
+      setIsSitting(false);
     }
     setSelectedId(id);
   }, []);
@@ -78,18 +99,24 @@ export default function App() {
   }, []);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden" data-avatar-mode={avatarMode ? 'on' : 'off'}>
+    <main
+      className="relative h-screen w-screen overflow-hidden"
+      data-avatar-mode={avatarMode ? 'on' : 'off'}
+      data-avatar-sitting={isSitting ? 'true' : 'false'}
+    >
       <SchoolMapCanvas
         selectedId={selectedId}
         targetHour={targetHour}
         showLabels={showLabels}
         overviewTrigger={overviewTrigger}
         avatarMode={avatarMode}
+        sitSignal={sitSignal}
         zoomSignal={zoomSignal}
         virtualInputRef={virtualInputRef}
         compassDialRef={compassDialRef}
         onSelectLocation={handleSelectLocation}
         onNearbyLocationChange={setNearbyId}
+        onSeatStatusChange={handleSeatStatusChange}
       />
       <CampusHUD
         selectedId={selectedId}
@@ -97,6 +124,8 @@ export default function App() {
         showLabels={showLabels}
         avatarMode={avatarMode}
         nearbyId={nearbyId}
+        nearSeat={nearSeat}
+        isSitting={isSitting}
         virtualInputRef={virtualInputRef}
         compassDialRef={compassDialRef}
         onSelectLocation={handleSelectLocation}
@@ -104,6 +133,7 @@ export default function App() {
         onToggleLabels={handleToggleLabels}
         onResetOverview={handleResetOverview}
         onToggleAvatarMode={handleToggleAvatarMode}
+        onToggleSit={handleToggleSit}
         onZoomIn={handleZoomIn}
         onZoomOut={handleZoomOut}
       />

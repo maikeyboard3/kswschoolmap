@@ -8,6 +8,7 @@ import {
   formatThaiTime,
   ndcToScreen,
 } from './campusLocations';
+import { findLampsOnRoads } from '../three/campusLayout';
 
 test('all required and updated school buildings and landmarks are present', () => {
   const ids = new Set(CAMPUS_LOCATIONS.map((loc) => loc.id));
@@ -114,10 +115,14 @@ test('updated spatial relationships match the revised school map', () => {
   assert.ok(Math.abs(housesWest.position[0] - rainTree.position[0]) < 10);
   // Large pond is north (-Z) behind Building 4
   assert.ok(pond.position[2] < b4.position[2]);
-  // Petanque court moved close to Teacher Garage; Water Tower placed at corner before turning to Building 4
+  // Petanque court aligned with Building 2 (z = -7.0); Water Tower placed at corner before turning to Building 4
+  const b2 = byId.get('building-2')!;
   const garage = byId.get('teacher-garage')!;
   const petanque = byId.get('petanque-court')!;
   const waterTower = byId.get('water-tower')!;
+  const buddha = byId.get('buddha-pavilion')!;
+  const spirit = byId.get('spirit-house')!;
+  assert.equal(petanque.position[2], b2.position[2]);
   assert.ok(
     Math.abs(petanque.position[2] - garage.position[2]) <
       Math.abs(waterTower.position[2] - garage.position[2])
@@ -128,9 +133,17 @@ test('updated spatial relationships match the revised school map', () => {
     Math.abs(waterTower.position[2] - b4.position[2]) <
       Math.abs(petanque.position[2] - b4.position[2])
   );
+  // Spirit house & Buddha pavilion are beside central road and outside futsal court
+  assert.ok(spirit.position[2] < buddha.position[2]);
+  assert.ok(buddha.position[0] < 0 && buddha.position[0] > futsal.position[0]);
   // East Teacher House aligned directly with Auditorium 2 (same Z axis)
   const eastHouse = byId.get('teacher-house-east')!;
   assert.ok(Math.abs(eastHouse.position[2] - aud2.position[2]) <= 0.5);
+});
+
+test('no street lamp poles are placed on any campus road', () => {
+  const hits = findLampsOnRoads();
+  assert.deepEqual(hits, [], `Street lamps overlapping roads: ${JSON.stringify(hits)}`);
 });
 
 test('day and night lighting transitions work smoothly', () => {

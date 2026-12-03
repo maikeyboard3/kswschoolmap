@@ -557,7 +557,9 @@ export interface PlayerAvatarRig {
     isMoving: boolean,
     isSprinting?: boolean,
     jumpY?: number,
-    isGrounded?: boolean
+    isGrounded?: boolean,
+    isSitting?: boolean,
+    seatOffset?: number
   ) => void;
   dispose: () => void;
 }
@@ -607,7 +609,7 @@ export function buildPlayerAvatar(): PlayerAvatarRig {
   body.scale.setScalar(1.06);
   group.add(body);
 
-  // Contact shadow & glowing ground ring anchored at y=0 even during jumps
+  // Contact shadow & glowing ground ring anchored at local floor y=0 even during jumps
   const shadowDisc = new THREE.Mesh(regGeo(new THREE.CircleGeometry(0.45, 16)), shadowMat);
   shadowDisc.rotation.x = -Math.PI / 2;
   shadowDisc.position.y = 0.055;
@@ -691,11 +693,23 @@ export function buildPlayerAvatar(): PlayerAvatarRig {
     isMoving: boolean,
     isSprinting = false,
     jumpY = 0,
-    isGrounded = true
+    isGrounded = true,
+    isSitting = false,
+    seatOffset = 0.45
   ) => {
     const shadowScale = Math.max(0.45, 1 - jumpY * 0.28);
     shadowDisc.scale.setScalar(shadowScale);
     ring.scale.setScalar(shadowScale);
+
+    if (isSitting) {
+      leftLeg.rotation.x = -Math.PI / 2;
+      rightLeg.rotation.x = -Math.PI / 2;
+      leftArm.rotation.x = -0.28;
+      rightArm.rotation.x = -0.28;
+      body.rotation.x = 0;
+      body.position.y = Math.max(0.02, seatOffset - 0.34);
+      return;
+    }
 
     if (!isGrounded) {
       // Mid-air jump tuck pose

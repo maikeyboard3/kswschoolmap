@@ -19,6 +19,10 @@ import {
   buildCampusObstacles,
   computeAvatarCameraPose,
   findNearestCampusLocation,
+  findNearestSeat,
+  getInteriorLocationAt,
+  sitOnSeat,
+  standUpFromSeat,
   stepAvatarWalk,
   type AvatarInput,
   type AvatarState,
@@ -30,11 +34,13 @@ interface SchoolMapCanvasProps {
   showLabels: boolean;
   overviewTrigger: number;
   avatarMode: boolean;
+  sitSignal: number;
   zoomSignal: { delta: number; seq: number };
   virtualInputRef: MutableRefObject<AvatarInput>;
   compassDialRef: MutableRefObject<HTMLDivElement | null>;
   onSelectLocation: (id: string | null) => void;
   onNearbyLocationChange: (id: string | null) => void;
+  onSeatStatusChange: (nearSeat: { id: string; label: string } | null, isSitting: boolean) => void;
 }
 
 // Reusable scratch math objects (zero GC in render loop)
@@ -56,11 +62,13 @@ export function SchoolMapCanvas({
   showLabels,
   overviewTrigger,
   avatarMode,
+  sitSignal,
   zoomSignal,
   virtualInputRef,
   compassDialRef,
   onSelectLocation,
   onNearbyLocationChange,
+  onSeatStatusChange,
 }: SchoolMapCanvasProps) {
   const mountRef = useRef<HTMLDivElement>(null);
   const labelRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -72,6 +80,9 @@ export function SchoolMapCanvas({
 
   const onNearbyRef = useRef(onNearbyLocationChange);
   onNearbyRef.current = onNearbyLocationChange;
+
+  const onSeatStatusRef = useRef(onSeatStatusChange);
+  onSeatStatusRef.current = onSeatStatusChange;
 
   const targetHourRef = useRef(targetHour);
   const currentHourRef = useRef(targetHour);
@@ -93,7 +104,9 @@ export function SchoolMapCanvas({
 
   const avatarStateRef = useRef<AvatarState>({ ...AVATAR_SPAWN });
   const lastNearbyIdRef = useRef<string | null>(null);
+  const lastSeatKeyRef = useRef<string>('');
   const syncAvatarModeRef = useRef<(enabled: boolean) => void>(() => {});
+  const toggleSitRef = useRef<() => void>(() => {});
   const applyZoomStepRef = useRef<(delta: number) => void>(() => {});
 
   const flyStateRef = useRef<{
@@ -137,6 +150,12 @@ export function SchoolMapCanvas({
     syncAvatarModeRef.current(avatarMode);
     requestRenderRef.current();
   }, [avatarMode]);
+
+  // React to HUD Sit/Stand button click
+  useEffect(() => {
+    if (sitSignal === 0) return;
+    toggleSitRef.current();
+  }, [sitSignal]);
 
   // React to HUD +/- zoom buttons
   useEffect(() => {
@@ -392,7 +411,60 @@ export function SchoolMapCanvas({
     // Sync avatar mode transitions (OrbitControls <-> 360-degree third-person walk camera)
     let avatarCamSettling = false;
     let pendingJump = false;
+    let lastCutawayLocId: string | null = null;
     const pressedKeys = new Set<string>();
+
+    const updateRoofCutaways = (insideLocId: string | null) => {
+      const targetId = avatarModeRef.current ? insideLocId : null;
+      if (targetId === lastCutawayLocId) return;
+      lastCutawayLocId = targetId;
+      campus.roofCutaways.forEach((objs, locId) => {
+        const visible = targetId !== locId;
+        for (let i = 0; i < objs.length; i++) {
+          objs[i].visible = visible;
+        }
+      });
+    };
+
+    const publishSeatStatus = (st: AvatarState) => {
+      const near = findNearestSeat(st.x, st.z);
+      const key = `${near?.id ?? ''}|${st.isSitting ? '1' : '0'}`;
+      if (key !== lastSeatKeyRef.current) {
+        lastSeatKeyRef.current = key;
+        onSeatStatusRef.current(near ? { id: near.id, label: near.label } : null, st.isSitting);
+      }
+    };
+
+    toggleSitRef.current = () => {
+      if (!avatarModeRef.current) return;
+      const cur = avatarStateRef.current;
+      let next: AvatarState | null = null;
+      if (cur.isSitting) {
+        next = standUpFromSeat(cur);
+      } else {
+        const seat = findNearestSeat(cur.x, cur.z);
+        if (seat) {
+          next = sitOnSeat(cur, seat);
+        }
+      }
+      if (!next) return;
+      avatarStateRef.current = next;
+      playerAvatar.group.position.set(next.x, next.floorY, next.z);
+      playerAvatar.group.rotation.y = next.facingYaw;
+      playerAvatar.updatePose(
+        next.walkPhase,
+        false,
+        false,
+        Math.max(0, next.y - next.floorY),
+        next.isGrounded,
+        next.isSitting,
+        next.seatHeight
+      );
+      updateRoofCutaways(getInteriorLocationAt(next.x, next.z));
+      publishSeatStatus(next);
+      avatarCamSettling = true;
+      requestRenderRef.current();
+    };
 
     syncAvatarModeRef.current = (enabled: boolean) => {
       controls.enabled = !enabled;
@@ -400,13 +472,14 @@ export function SchoolMapCanvas({
       pendingJump = false;
       pressedKeys.clear();
       virtualInputRefBridge.current.current.jump = false;
+      updateRoofCutaways(null);
 
       if (enabled) {
         flyStateRef.current.active = false;
         avatarStateRef.current = { ...AVATAR_SPAWN };
-        playerAvatar.group.position.set(AVATAR_SPAWN.x, 0, AVATAR_SPAWN.z);
+        playerAvatar.group.position.set(AVATAR_SPAWN.x, AVATAR_SPAWN.floorY, AVATAR_SPAWN.z);
         playerAvatar.group.rotation.y = AVATAR_SPAWN.facingYaw;
-        playerAvatar.updatePose(0, false, false, 0, true);
+        playerAvatar.updatePose(0, false, false, 0, true, false, AVATAR_SPAWN.seatHeight);
 
         const spawnPose = computeAvatarCameraPose(AVATAR_SPAWN);
         camera.position.set(...spawnPose.camPos);
@@ -418,9 +491,13 @@ export function SchoolMapCanvas({
         const nearId = near?.id ?? null;
         lastNearbyIdRef.current = nearId;
         onNearbyRef.current(nearId);
+        lastSeatKeyRef.current = '';
+        publishSeatStatus(AVATAR_SPAWN);
       } else {
         avatarCamSettling = false;
         lastNearbyIdRef.current = null;
+        lastSeatKeyRef.current = '';
+        onSeatStatusRef.current(null, false);
         controls.update();
       }
     };
@@ -429,6 +506,13 @@ export function SchoolMapCanvas({
     const onKeyDown = (e: KeyboardEvent) => {
       if (!avatarModeRef.current) return;
       const code = e.code;
+      if (code === 'KeyF') {
+        if (!e.repeat) {
+          e.preventDefault();
+          toggleSitRef.current();
+        }
+        return;
+      }
       if (code === 'Space') {
         e.preventDefault();
         if (!e.repeat) {
@@ -727,15 +811,20 @@ export function SchoolMapCanvas({
         );
         avatarStateRef.current = nextAvatar;
 
-        playerAvatar.group.position.set(nextAvatar.x, 0, nextAvatar.z);
+        playerAvatar.group.position.set(nextAvatar.x, nextAvatar.floorY, nextAvatar.z);
         playerAvatar.group.rotation.y = nextAvatar.facingYaw;
         playerAvatar.updatePose(
           nextAvatar.walkPhase,
           nextAvatar.isMoving,
           nextAvatar.isSprinting,
-          nextAvatar.y,
-          nextAvatar.isGrounded
+          Math.max(0, nextAvatar.y - nextAvatar.floorY),
+          nextAvatar.isGrounded,
+          nextAvatar.isSitting,
+          nextAvatar.seatHeight
         );
+
+        updateRoofCutaways(getInteriorLocationAt(nextAvatar.x, nextAvatar.z));
+        publishSeatStatus(nextAvatar);
 
         const pose = computeAvatarCameraPose(nextAvatar);
         _targetPos.set(...pose.camPos);

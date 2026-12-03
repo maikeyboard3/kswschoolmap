@@ -44,6 +44,9 @@ export interface CampusTextures {
   contactShadow: THREE.CanvasTexture;
   tubtimSign: THREE.CanvasTexture;
   benchCeramicTile: THREE.CanvasTexture;
+  buddhaMural: THREE.CanvasTexture;
+  polishedConcrete: THREE.CanvasTexture;
+  curbYellowWhite: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -347,6 +350,84 @@ export function createCampusTextures(maxAniso: number): CampusTextures {
   }
   const benchCeramicTile = finalizeColorTex(btC, maxAniso, 2, 1);
 
+  // 17. Painted Bodhi-Tree Backdrop Mural inside Buddha Pavilion (matching Photos 1 & 2)
+  const [bmC, bmCtx] = createCanvas(512, 384);
+  const bmGrad = bmCtx.createLinearGradient(0, 0, 0, 384);
+  bmGrad.addColorStop(0, '#E0F2FE');
+  bmGrad.addColorStop(0.55, '#FEF3C7');
+  bmGrad.addColorStop(1, '#FDE68A');
+  bmCtx.fillStyle = bmGrad;
+  bmCtx.fillRect(0, 0, 512, 384);
+  // Soft radiant golden halo behind Buddha
+  const haloGrad = bmCtx.createRadialGradient(256, 175, 18, 256, 175, 150);
+  haloGrad.addColorStop(0, 'rgba(254, 240, 138, 0.95)');
+  haloGrad.addColorStop(0.6, 'rgba(253, 224, 71, 0.35)');
+  haloGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+  bmCtx.fillStyle = haloGrad;
+  bmCtx.beginPath();
+  bmCtx.arc(256, 175, 150, 0, Math.PI * 2);
+  bmCtx.fill();
+  // Painted Bodhi tree trunk & spreading leafy branches
+  bmCtx.fillStyle = '#78350F';
+  bmCtx.fillRect(236, 150, 40, 234);
+  bmCtx.lineWidth = 14;
+  bmCtx.strokeStyle = '#78350F';
+  [
+    [256, 175, 120, 95],
+    [256, 175, 392, 95],
+    [256, 140, 195, 55],
+    [256, 140, 315, 55],
+  ].forEach(([x1, y1, x2, y2]) => {
+    bmCtx.beginPath();
+    bmCtx.moveTo(x1, y1);
+    bmCtx.lineTo(x2, y2);
+    bmCtx.stroke();
+  });
+  const leafClumps: Array<[number, number, number, string]> = [
+    [135, 95, 78, '#166534'],
+    [377, 95, 78, '#166534'],
+    [256, 65, 92, '#15803D'],
+    [185, 120, 62, '#22C55E'],
+    [325, 120, 62, '#22C55E'],
+    [256, 100, 68, '#16A34A'],
+  ];
+  leafClumps.forEach(([cx, cy, r, col]) => {
+    bmCtx.fillStyle = col;
+    bmCtx.beginPath();
+    bmCtx.arc(cx, cy, r, 0, Math.PI * 2);
+    bmCtx.fill();
+  });
+  const buddhaMural = finalizeColorTex(bmC, maxAniso);
+
+  // 18. Polished Concrete Floor Screed (พื้นขัดมันสำหรับหอประชุม)
+  const [pcC, pcCtx] = createCanvas(256, 256);
+  pcCtx.fillStyle = '#94A3B8';
+  pcCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1600; i++) {
+    const x = (i * 71) % 256;
+    const y = (i * 113) % 256;
+    pcCtx.fillStyle = i % 3 === 0 ? 'rgba(226,232,240,0.28)' : 'rgba(71,85,105,0.2)';
+    pcCtx.fillRect(x, y, 4, 3);
+  }
+  pcCtx.strokeStyle = 'rgba(51,65,85,0.35)';
+  pcCtx.lineWidth = 3;
+  pcCtx.strokeRect(0, 0, 256, 256);
+  pcCtx.beginPath();
+  pcCtx.moveTo(128, 0);
+  pcCtx.lineTo(128, 256);
+  pcCtx.moveTo(0, 128);
+  pcCtx.lineTo(256, 128);
+  pcCtx.stroke();
+  const polishedConcrete = finalizeColorTex(pcC, maxAniso, 6, 4);
+
+  // 19. Alternating Yellow-White Roadside Curb Texture (ขอบทางสีเหลือง-ขาว ตามรูปที่ 1)
+  const [cbC, cbCtx] = createCanvas(256, 64);
+  for (let i = 0; i < 4; i++) {
+    cbCtx.fillStyle = i % 2 === 0 ? '#EAB308' : '#F8FAFC';
+    cbCtx.fillRect(i * 64, 0, 64, 64);
+  }
+  const curbYellowWhite = finalizeColorTex(cbC, maxAniso, 6, 1);
+
   const all = [
     schoolSignMain,
     gateWallSign,
@@ -365,6 +446,9 @@ export function createCampusTextures(maxAniso: number): CampusTextures {
     contactShadow,
     tubtimSign,
     benchCeramicTile,
+    buddhaMural,
+    polishedConcrete,
+    curbYellowWhite,
   ];
 
   return {
@@ -385,6 +469,9 @@ export function createCampusTextures(maxAniso: number): CampusTextures {
     contactShadow,
     tubtimSign,
     benchCeramicTile,
+    buddhaMural,
+    polishedConcrete,
+    curbYellowWhite,
     dispose: () => {
       all.forEach((t) => t.dispose());
     },
